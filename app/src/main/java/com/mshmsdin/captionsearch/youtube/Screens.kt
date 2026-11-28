@@ -1263,7 +1263,7 @@ private fun ChapterSeekBar(
                 modifier = Modifier.padding(start = 8.dp))
         }
         Canvas(
-            Modifier.fillMaxWidth().height(46.dp)
+            Modifier.fillMaxWidth().height(26.dp)
                 .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(dur) {
                     detectTapGestures { o ->
@@ -1299,7 +1299,7 @@ private fun ChapterSeekBar(
                     )
                 }
         ) {
-            val barY = size.height - 11.dp.toPx()
+            val barY = 13.dp.toPx()
             val barH = 4.dp.toPx()
             val rad = CornerRadius(barH / 2f)
             drawRoundRect(Color.White.copy(alpha = 0.30f),
@@ -1326,10 +1326,10 @@ private fun ChapterSeekBar(
                 val bw = bubble.size.width + 14.dp.toPx()
                 val bh = bubble.size.height + 6.dp.toPx()
                 val bx = (size.width * frac - bw / 2).coerceIn(0f, size.width - bw)
-                drawRoundRect(Color.White, Offset(bx, barY - bh - 14.dp.toPx()),
+                drawRoundRect(Color.White, Offset(bx, barY + 10.dp.toPx()),
                     Size(bw, bh), CornerRadius(6.dp.toPx()))
                 drawText(bubble,
-                    topLeft = Offset(bx + 7.dp.toPx(), barY - bh - 14.dp.toPx() + 3.dp.toPx()))
+                    topLeft = Offset(bx + 7.dp.toPx(), barY + 10.dp.toPx() + 3.dp.toPx()))
             }
         }
     }
