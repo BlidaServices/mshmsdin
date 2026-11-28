@@ -97,7 +97,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
@@ -114,8 +113,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -125,7 +124,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1080,8 +1078,7 @@ fun VideoView(
                                 DropdownMenuItem(
                                     text = {
                                         Text("${timeText(ch.start)}  ·  ${ch.title}",
-                                            fontSize = 12.sp, maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis)
+                                            fontSize = 13.sp, maxLines = Int.MAX_VALUE)
                                     },
                                     onClick = {
                                         chaptersOpen = false
@@ -1311,29 +1308,12 @@ private fun ChapterSeekBar(
                 Offset(0f, barY - barH / 2), Size(size.width * frac, barH), rad)
             chapters.forEachIndexed { i, ch ->
                 val cs = secondsOf(ch.start).toFloat() / dur * size.width
-                val next = chapters.getOrNull(i + 1)
-                    ?.let { secondsOf(it.start).toFloat() / dur * size.width } ?: size.width
                 if (i > 0) drawLine(
                     Color.White.copy(alpha = 0.9f),
                     Offset(cs, barY - barH / 2 - 5.dp.toPx()),
                     Offset(cs, barY + barH / 2 + 5.dp.toPx()),
                     1.5.dp.toPx()
                 )
-                val segW = next - cs
-                if (segW > 44.dp.toPx()) {
-                    val laid = measurer.measure(
-                        AnnotatedString(ch.title),
-                        style = TextStyle(fontSize = 10.sp,
-                            color = Color.White.copy(alpha = 0.78f)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(
-                            maxWidth = (segW - 8.dp.toPx()).toInt().coerceAtLeast(1))
-                    )
-                    clipRect(cs + 2.dp.toPx(), 0f, next - 2.dp.toPx(), size.height) {
-                        drawText(laid, topLeft = Offset(cs + 3.dp.toPx(), 0f))
-                    }
-                }
             }
             drawCircle(Color.White, 7.dp.toPx(), Offset(size.width * frac, barY))
             drawCircle(accent, 4.dp.toPx(), Offset(size.width * frac, barY))
