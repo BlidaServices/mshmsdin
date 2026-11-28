@@ -986,8 +986,7 @@ fun VideoView(
                 Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                     IconButton(
                         onClick = { infoOpen = !infoOpen },
-                        modifier = Modifier.size(36.dp).clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.62f))
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(Icons.Default.Info, "معلومات المقطع", tint = Color.White,
                             modifier = Modifier.size(20.dp))
@@ -1019,9 +1018,6 @@ fun VideoView(
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(dateTimeLabel(item.publishedAt.ifBlank { item.date }, item.duration),
-                        fontSize = 11.sp, color = Color.White, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
                     IconButton(onClick = { openYoutubeAt(position.toInt()) },
                         modifier = Modifier.size(24.dp)) {
                         Icon(YouTubeIcons.YouTube, "يوتيوب", tint = Color.Unspecified,
@@ -1095,13 +1091,9 @@ fun VideoView(
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(item.title, style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(dateTimeLabel(item.publishedAt.ifBlank { item.date }, item.duration),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(item.title, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
                     val rot by animateFloatAsState(
                         targetValue = if (descExpanded) 180f else 0f,
