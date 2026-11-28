@@ -86,6 +86,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,11 +105,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -1229,7 +1232,22 @@ private fun ChapterSeekBar(
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragging by remember { mutableStateOf(false) }
     var dragX by remember { mutableFloatStateOf(0f) }
+    var lastSnap by remember { mutableIntStateOf(-1) }
+    val haptic = LocalHapticFeedback.current
     val dur = duration.coerceAtLeast(1f)
+
+    fun snapTime(x: Float): Pair<Float, Int> {
+        val raw = (x / widthPx).coerceIn(0f, 1f) * dur
+        var bestIdx = -1
+        var bestDiff = 3f
+        chapters.forEachIndexed { i, ch ->
+            val d = kotlin.math.abs(secondsOf(ch.start).toFloat() - raw)
+            if (d < bestDiff) { bestDiff = d; bestIdx = i }
+        }
+        return if (bestIdx >= 0) secondsOf(chapters[bestIdx].start).toFloat() to bestIdx
+        else raw to -1
+    }
+
     val frac = (if (dragging) dragX / widthPx else position / dur).coerceIn(0f, 1f)
     val nowSec = (frac * dur).toInt()
 
@@ -1252,24 +1270,33 @@ private fun ChapterSeekBar(
                 .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(dur) {
                     detectTapGestures { o ->
-                        onCommit((o.x / size.width.toFloat()).coerceIn(0f, 1f) * dur)
+                        val (sec, _) = snapTime(o.x)
+                        onCommit(sec)
                     }
                 }
                 .pointerInput(dur) {
                     detectHorizontalDragGestures(
                         onDragStart = { o ->
                             dragging = true
-                            dragX = o.x
-                            onScrub((o.x / size.width.toFloat()).coerceIn(0f, 1f) * dur)
+                            lastSnap = -1
+                            val (sec, idx) = snapTime(o.x)
+                            dragX = sec / dur * widthPx
+                            onScrub(sec)
+                            if (idx >= 0) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); lastSnap = idx }
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
-                            dragX = change.position.x
-                            onScrub((change.position.x / size.width.toFloat()).coerceIn(0f, 1f) * dur)
+                            val (sec, idx) = snapTime(change.position.x)
+                            dragX = sec / dur * widthPx
+                            onScrub(sec)
+                            if (idx >= 0 && idx != lastSnap) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                lastSnap = idx
+                            } else if (idx < 0) lastSnap = -1
                         },
                         onDragEnd = {
                             dragging = false
-                            onCommit((dragX / size.width.toFloat()).coerceIn(0f, 1f) * dur)
+                            onCommit(dragX / widthPx * dur)
                         },
                         onDragCancel = { dragging = false }
                     )
