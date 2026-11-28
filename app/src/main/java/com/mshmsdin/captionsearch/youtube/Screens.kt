@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -57,6 +58,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -840,6 +842,7 @@ fun VideoView(
     var inQuery by remember(item.id) { mutableStateOf("") }
     var descExpanded by remember(item.id) { mutableStateOf(false) }
     var chaptersOpen by remember(item.id) { mutableStateOf(false) }
+    var infoOpen by remember(item.id) { mutableStateOf(false) }
     val cueListState = rememberLazyListState()
 
     LaunchedEffect(item.rowId) {
@@ -980,17 +983,34 @@ fun VideoView(
                 Thumbnail(item.thumb, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.15f)))
 
-                Row(
-                    Modifier.align(Alignment.TopStart).padding(10.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ChannelAvatar(item.avatar, 30)
-                    Spacer(Modifier.width(8.dp))
-                    Text(item.channel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                    IconButton(
+                        onClick = { infoOpen = !infoOpen },
+                        modifier = Modifier.size(36.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f))
+                    ) {
+                        Icon(Icons.Default.Info, "معلومات المقطع", tint = Color.White,
+                            modifier = Modifier.size(20.dp))
+                    }
+                    if (infoOpen) {
+                        Column(
+                            Modifier.padding(top = 42.dp).widthIn(max = 230.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.88f))
+                                .padding(12.dp)
+                        ) {
+                            Text(item.channel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(8.dp))
+                            Text("تاريخ النشر: ${displayDate(item.publishedAt.ifBlank { item.date })}",
+                                fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+                            val pubTime = item.publishedAt.let {
+                                if (it.contains('T')) it.substringAfter('T').take(5) else item.time
+                            }
+                            Text("وقت النشر: $pubTime", fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.9f))
+                        }
+                    }
                 }
                 Row(
                     Modifier.align(Alignment.TopEnd).padding(10.dp)
