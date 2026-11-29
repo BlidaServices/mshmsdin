@@ -1315,18 +1315,29 @@ private fun ChapterSeekBar(
     val nowSec = (frac * dur).toInt()
 
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)
-            .clickable(onClick = onChaptersClick),
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                chapters.lastOrNull { secondsOf(it.start) <= nowSec }?.title ?: title,
-                fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text("${fmtClock(nowSec)} / ${fmtClock(duration.toInt())}",
-                fontSize = 11.sp, color = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.padding(start = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(fmtClock(nowSec), fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium, color = Color.White)
+                Text(" / ", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
+                Text(fmtClock(duration.toInt()), fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.8f))
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(Modifier.weight(1f).clickable(onClick = onChaptersClick),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowForward, "الفصول", tint = Color.White,
+                    modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    chapters.lastOrNull { secondsOf(it.start) <= nowSec }?.title ?: title,
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
         Canvas(
             Modifier.fillMaxWidth().height(26.dp)
