@@ -872,6 +872,28 @@ class CaptionRepository(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    fun seoQuestionsOf(videoId: String, limit: Int = 300): List<QuestionHit> {
+        val c = conn ?: return emptyList()
+        if (!tableExists(c, "seo_fts")) return emptyList()
+        return runCatching {
+            c.prepareStatement(
+                "SELECT q,start FROM seo_fts WHERE video_id=? AND type='question' " +
+                    "ORDER BY start LIMIT ?"
+            ).use { ps ->
+                ps.setString(1, videoId)
+                ps.setInt(2, limit)
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) add(QuestionHit(
+                            text = rs.getString(1) ?: "",
+                            start = rs.getString(2) ?: ""
+                        ))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     fun chaptersOf(videoRowId: Long): List<ChapterItem> {
         val c = conn ?: return emptyList()
         return runCatching {

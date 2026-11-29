@@ -847,14 +847,22 @@ fun VideoView(
     var chaptersOpen by remember(item.id) { mutableStateOf(false) }
     var infoOpen by remember(item.id) { mutableStateOf(false) }
     var chapterQuery by remember(item.id) { mutableStateOf("") }
+    var questionQuery by remember(item.id) { mutableStateOf("") }
+    var sheetTab by remember(item.id) { mutableStateOf("chapters") }
+    var seoQuestions by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.QuestionHit>>(emptyList()) }
     val cueListState = rememberLazyListState()
 
     LaunchedEffect(item.rowId) {
         val data = withContext(Dispatchers.IO) {
-            repository.chaptersOf(item.rowId) to repository.cuesOf(item.rowId)
+            Triple(
+                repository.chaptersOf(item.rowId),
+                repository.cuesOf(item.rowId),
+                repository.seoQuestionsOf(item.id)
+            )
         }
         chapters = data.first
         cues = data.second
+        seoQuestions = data.third
     }
 
     val duration = remember(item.duration, cues, jsDuration) {
@@ -1064,7 +1072,7 @@ fun VideoView(
                             duration = duration,
                             chapters = chapters,
                             title = item.title,
-                            onChaptersClick = { if (chapters.isNotEmpty()) chaptersOpen = true },
+                            onChaptersClick = { chaptersOpen = true },
                             onScrub = { scrub = it },
                             onCommit = { sec ->
                                 scrub = null
@@ -1207,7 +1215,7 @@ fun VideoView(
                 }
             }
 
-            if (chaptersOpen && chapters.isNotEmpty()) {
+            if (chaptersOpen) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 ModalBottomSheet(
                     onDismissRequest = { chaptersOpen = false },
@@ -1217,10 +1225,32 @@ fun VideoView(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Text("الفصول", style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(bottom = 8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = sheetTab == "chapters",
+                                onClick = { sheetTab = "chapters" },
+                                label = { Text("الفصول") }
+                            )
+                            FilterChip(
+                                selected = sheetTab == "questions",
+                                onClick = { sheetTab = "questions" },
+                                label = { Text("الأسئلة") }
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        val isChapters = sheetTab == "chapters"
                         TextField(
-                            value = chapterQuery,
-                            onValueChange = { chapterQuery = it },
-                            placeholder = { Text("ابحث في الفصول", fontSize = 13.sp) },
+                            value = if (isChapters) chapterQuery else questionQuery,
+                            onValueChange = {
+                                if (isChapters) chapterQuery = it else questionQuery = it
+                            },
+                            placeholder = {
+                                Text(if (isChapters) "ابحث في الفصول" else "ابحث في الأسئلة",
+                                    fontSize = 13.sp)
+                            },
                             leadingIcon = {
                                 Icon(Icons.Default.Search, "بحث",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1237,19 +1267,18 @@ fun VideoView(
                             modifier = Modifier.fillMaxWidth()
                         )
                         HorizontalDivider()
-                        val shown = if (chapterQuery.isBlank()) chapters
-                            else chapters.filter { it.title.contains(chapterQuery, ignoreCase = true) }
-                        if (shown.isEmpty()) {
-                            Text("لا توجد فصول مطابقة", fontSize = 13.sp,
+                        if (isChapters) {
+                            val shown = if (chapterQuery.isBlank()) chapters
+                                else chapters.filter {
+                                    it.title.contains(chapterQuery, ignoreCase = true)
+                                }
+                            if (shown.isEmpty()) Text("لا توجد فصول مطابقة", fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp))
-                        }
-                        LazyColumn(Modifier.fillMaxWidth()) {
-                            itemsIndexed(shown, key = { _, ch -> ch.start + ch.title }) { idx, ch ->
-                                val active = ch.start == chapters.getOrNull(activeChapterIdx)?.start
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                            LazyColumn(Modifier.fillMaxWidth()) {
+                                itemsIndexed(shown, key = { _, ch -> ch.start + ch.title }) { _, ch ->
+                                    val active = ch.start == chapters.getOrNull(activeChapterIdx)?.start
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .background(if (active)
                                             MaterialTheme.colorScheme.surfaceContainerHighest
                                         else Color.Transparent)
@@ -1258,32 +1287,75 @@ fun VideoView(
                                             seek(secondsOf(ch.start))
                                         }
                                         .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
-                                        Thumbnail(item.thumb,
-                                            Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
-                                        Box(Modifier.align(Alignment.Center)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { openYoutubeAt(secondsOf(ch.start)) },
-                                            contentAlignment = Alignment.Center) {
-                                            Icon(YouTubeIcons.YouTube, "فتح في يوتيوب",
-                                                tint = Color.Unspecified,
-                                                modifier = Modifier.size(40.dp, 28.dp))
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
+                                            Thumbnail(item.thumb,
+                                                Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                                            Box(Modifier.align(Alignment.Center)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { openYoutubeAt(secondsOf(ch.start)) },
+                                                contentAlignment = Alignment.Center) {
+                                                Icon(YouTubeIcons.YouTube, "فتح في يوتيوب",
+                                                    tint = Color.Unspecified,
+                                                    modifier = Modifier.size(40.dp, 28.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.width(14.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(ch.title, fontSize = 15.sp,
+                                                fontWeight = if (active) FontWeight.SemiBold
+                                                             else FontWeight.Normal,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = Int.MAX_VALUE)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(timeText(ch.start), fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(ch.title, fontSize = 15.sp,
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = Int.MAX_VALUE)
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(timeText(ch.start), fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                                    HorizontalDivider()
                                 }
-                                HorizontalDivider()
+                            }
+                        } else {
+                            val shown = if (questionQuery.isBlank()) seoQuestions
+                                else seoQuestions.filter {
+                                    it.text.contains(questionQuery, ignoreCase = true)
+                                }
+                            if (shown.isEmpty()) Text("لا توجد أسئلة مطابقة", fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp))
+                            LazyColumn(Modifier.fillMaxWidth()) {
+                                itemsIndexed(shown, key = { _, q -> q.start + q.text }) { _, q ->
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            chaptersOpen = false
+                                            seek(secondsOf(q.start))
+                                        }
+                                        .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
+                                            Thumbnail(item.thumb,
+                                                Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                                            Box(Modifier.align(Alignment.Center)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { openYoutubeAt(secondsOf(q.start)) },
+                                                contentAlignment = Alignment.Center) {
+                                                Icon(YouTubeIcons.YouTube, "فتح في يوتيوب",
+                                                    tint = Color.Unspecified,
+                                                    modifier = Modifier.size(40.dp, 28.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.width(14.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(q.text, fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = Int.MAX_VALUE)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(timeText(q.start), fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
                             }
                         }
                         Spacer(Modifier.height(20.dp))
