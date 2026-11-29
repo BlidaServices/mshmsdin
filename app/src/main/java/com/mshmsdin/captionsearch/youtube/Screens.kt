@@ -1333,7 +1333,7 @@ private fun ChapterSeekBar(
             }
             Text("\u2066${fmtClock(nowSec)} / ${fmtClock(duration.toInt())}\u2069",
                 fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f),
-                style = androidx.compose.ui.text.LocalTextStyle.current.copy(
+                style = androidx.compose.material3.LocalTextStyle.current.copy(
                     textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
         }
         Canvas(
