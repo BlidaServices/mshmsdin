@@ -844,6 +844,7 @@ fun VideoView(
     var descExpanded by remember(item.id) { mutableStateOf(false) }
     var chaptersOpen by remember(item.id) { mutableStateOf(false) }
     var infoOpen by remember(item.id) { mutableStateOf(false) }
+    var chapterQuery by remember(item.id) { mutableStateOf("") }
     val cueListState = rememberLazyListState()
 
     LaunchedEffect(item.rowId) {
@@ -1201,10 +1202,36 @@ fun VideoView(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Text("الفصول", style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(bottom = 8.dp))
+                        TextField(
+                            value = chapterQuery,
+                            onValueChange = { chapterQuery = it },
+                            placeholder = { Text("ابحث في الفصول", fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, "بحث",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp))
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         HorizontalDivider()
+                        val shown = if (chapterQuery.isBlank()) chapters
+                            else chapters.filter { it.title.contains(chapterQuery, ignoreCase = true) }
+                        if (shown.isEmpty()) {
+                            Text("لا توجد فصول مطابقة", fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp))
+                        }
                         LazyColumn(Modifier.fillMaxWidth()) {
-                            itemsIndexed(chapters, key = { _, ch -> ch.start + ch.title }) { idx, ch ->
-                                val active = idx == activeChapterIdx
+                            itemsIndexed(shown, key = { _, ch -> ch.start + ch.title }) { idx, ch ->
+                                val active = ch.start == chapters.getOrNull(activeChapterIdx)?.start
                                 Row(
                                     Modifier.fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
