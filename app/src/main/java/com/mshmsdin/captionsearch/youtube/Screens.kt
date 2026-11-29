@@ -57,10 +57,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -1318,27 +1318,23 @@ private fun ChapterSeekBar(
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fmtClock(nowSec), fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium, color = Color.White)
-                Text(" / ", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
-                Text(fmtClock(duration.toInt()), fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.8f))
-            }
-            Spacer(Modifier.width(8.dp))
-            Row(Modifier.weight(1f).clickable(onClick = onChaptersClick),
+            Row(Modifier.weight(1f).clickable(onClick = onChaptersClick)
+                .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowForward, "الفصول", tint = Color.White,
-                    modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Default.KeyboardArrowRight, "الفصول", tint = Color.White,
+                    modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     chapters.lastOrNull { secondsOf(it.start) <= nowSec }?.title ?: title,
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     modifier = Modifier.weight(1f)
                 )
             }
+            Text("\u2066${fmtClock(nowSec)} / ${fmtClock(duration.toInt())}\u2069",
+                fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f),
+                style = androidx.compose.ui.text.LocalTextStyle.current.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
         }
         Canvas(
             Modifier.fillMaxWidth().height(26.dp)
