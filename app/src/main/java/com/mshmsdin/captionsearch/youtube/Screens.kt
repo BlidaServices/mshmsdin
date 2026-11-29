@@ -58,6 +58,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -1157,6 +1158,12 @@ fun VideoView(
                                 Icon(YouTubeIcons.Eye, "عرض في الكابشن",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { openYoutubeAt(secondsOf(hit.start)) },
+                                modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.ExitToApp, "فتح في يوتيوب",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp))
                             }
                         }
                         HorizontalDivider()
