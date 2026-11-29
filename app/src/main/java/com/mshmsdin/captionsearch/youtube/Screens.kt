@@ -547,15 +547,15 @@ fun ChannelDetailView(
             else -> "all"
         }
         snapshotFlow {
-            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) to videos.size
+            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) to ui.videos.size
         }.distinctUntilChanged().collect { (last, size) ->
             if (last < 0 || size == 0) return@collect
-            if (videosLoading || loadingMore || ended) return@collect
+            if (videosLoading || loadingMore || ui.ended) return@collect
             if (last < size - 4) return@collect
             loadingMore = true
             try {
                 val page = withContext(Dispatchers.IO) {
-                    repository.channelFeed(channelId, kind, videos.size, CHANNEL_PAGE)
+                    repository.channelFeed(channelId, kind, size, CHANNEL_PAGE)
                 }
                 if (page.isNotEmpty()) ui.videos = ui.videos + page
                 if (page.size < CHANNEL_PAGE) ui.ended = true
@@ -865,6 +865,12 @@ fun VideoView(
         seoQuestions = data.third
     }
 
+    val displayChapters = remember(seoQuestions, chapters) {
+        if (seoQuestions.isNotEmpty())
+            seoQuestions.map { com.mshmsdin.captionsearch.data.ChapterItem(it.start, it.text) }
+        else chapters
+    }
+
     val duration = remember(item.duration, cues, jsDuration) {
         when {
             jsDuration > 1f -> jsDuration
@@ -877,9 +883,9 @@ fun VideoView(
         if (cues.isEmpty()) -1
         else cues.indexOfLast { secondsOf(it.startTime) <= position.toInt() }
     }
-    val activeChapterIdx = remember(chapters, position) {
-        if (chapters.isEmpty()) -1
-        else chapters.indexOfLast { secondsOf(it.start) <= position.toInt() }
+    val activeChapterIdx = remember(displayChapters, position) {
+        if (displayChapters.isEmpty()) -1
+        else displayChapters.indexOfLast { secondsOf(it.start) <= position.toInt() }
     }
 
     fun js(code: String) { webView?.evaluateJavascript(code, null) }
@@ -1070,7 +1076,7 @@ fun VideoView(
                         ChapterSeekBar(
                             position = position,
                             duration = duration,
-                            chapters = chapters,
+                            chapters = displayChapters,
                             title = item.title,
                             onChaptersClick = { chaptersOpen = true },
                             onScrub = { scrub = it },
@@ -1225,32 +1231,10 @@ fun VideoView(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Text("الفصول", style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(bottom = 8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = sheetTab == "chapters",
-                                onClick = { sheetTab = "chapters" },
-                                label = { Text("الفصول") }
-                            )
-                            FilterChip(
-                                selected = sheetTab == "questions",
-                                onClick = { sheetTab = "questions" },
-                                label = { Text("الأسئلة") }
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        val isChapters = sheetTab == "chapters"
                         TextField(
-                            value = if (isChapters) chapterQuery else questionQuery,
-                            onValueChange = {
-                                if (isChapters) chapterQuery = it else questionQuery = it
-                            },
-                            placeholder = {
-                                Text(if (isChapters) "ابحث في الفصول" else "ابحث في الأسئلة",
-                                    fontSize = 13.sp)
-                            },
+                            value = chapterQuery,
+                            onValueChange = { chapterQuery = it },
+                            placeholder = { Text("ابحث في الفصول", fontSize = 13.sp) },
                             leadingIcon = {
                                 Icon(Icons.Default.Search, "بحث",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1267,9 +1251,8 @@ fun VideoView(
                             modifier = Modifier.fillMaxWidth()
                         )
                         HorizontalDivider()
-                        if (isChapters) {
-                            val shown = if (chapterQuery.isBlank()) chapters
-                                else chapters.filter {
+                        val shown = if (chapterQuery.isBlank()) displayChapters
+                                else displayChapters.filter {
                                     it.title.contains(chapterQuery, ignoreCase = true)
                                 }
                             if (shown.isEmpty()) Text("لا توجد فصول مطابقة", fontSize = 13.sp,
@@ -1277,7 +1260,7 @@ fun VideoView(
                                 modifier = Modifier.padding(20.dp))
                             LazyColumn(Modifier.fillMaxWidth()) {
                                 itemsIndexed(shown, key = { _, ch -> ch.start + ch.title }) { _, ch ->
-                                    val active = ch.start == chapters.getOrNull(activeChapterIdx)?.start
+                                    val active = ch.start == displayChapters.getOrNull(activeChapterIdx)?.start
                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .background(if (active)
                                             MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1315,49 +1298,6 @@ fun VideoView(
                                     HorizontalDivider()
                                 }
                             }
-                        } else {
-                            val shown = if (questionQuery.isBlank()) seoQuestions
-                                else seoQuestions.filter {
-                                    it.text.contains(questionQuery, ignoreCase = true)
-                                }
-                            if (shown.isEmpty()) Text("لا توجد أسئلة مطابقة", fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(20.dp))
-                            LazyColumn(Modifier.fillMaxWidth()) {
-                                itemsIndexed(shown, key = { _, q -> q.start + q.text }) { _, q ->
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            chaptersOpen = false
-                                            seek(secondsOf(q.start))
-                                        }
-                                        .padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
-                                            Thumbnail(item.thumb,
-                                                Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
-                                            Box(Modifier.align(Alignment.Center)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable { openYoutubeAt(secondsOf(q.start)) },
-                                                contentAlignment = Alignment.Center) {
-                                                Icon(YouTubeIcons.YouTube, "فتح في يوتيوب",
-                                                    tint = Color.Unspecified,
-                                                    modifier = Modifier.size(40.dp, 28.dp))
-                                            }
-                                        }
-                                        Spacer(Modifier.width(14.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(q.text, fontSize = 14.sp,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = Int.MAX_VALUE)
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(timeText(q.start), fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    HorizontalDivider()
-                                }
-                            }
-                        }
                         Spacer(Modifier.height(20.dp))
                     }
                 }
@@ -1466,14 +1406,17 @@ private fun ChapterSeekBar(
                 Offset(0f, barY - barH / 2), Size(size.width, barH), rad)
             drawRoundRect(accent,
                 Offset(0f, barY - barH / 2), Size(size.width * frac, barH), rad)
+            val step = (chapters.size / 40f).coerceAtLeast(1f).toInt()
             chapters.forEachIndexed { i, ch ->
-                val cs = secondsOf(ch.start).toFloat() / dur * size.width
-                if (i > 0) drawLine(
-                    Color.White.copy(alpha = 0.9f),
-                    Offset(cs, barY - barH / 2 - 5.dp.toPx()),
-                    Offset(cs, barY + barH / 2 + 5.dp.toPx()),
-                    1.5.dp.toPx()
-                )
+                if (i % step == 0 && i > 0) {
+                    val cs = secondsOf(ch.start).toFloat() / dur * size.width
+                    drawLine(
+                        Color.White.copy(alpha = 0.9f),
+                        Offset(cs, barY - barH / 2 - 5.dp.toPx()),
+                        Offset(cs, barY + barH / 2 + 5.dp.toPx()),
+                        1.5.dp.toPx()
+                    )
+                }
             }
             drawCircle(Color.White, 7.dp.toPx(), Offset(size.width * frac, barY))
             drawCircle(accent, 4.dp.toPx(), Offset(size.width * frac, barY))
