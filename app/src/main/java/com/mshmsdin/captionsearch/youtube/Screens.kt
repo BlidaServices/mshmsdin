@@ -1069,24 +1069,6 @@ fun VideoView(
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        DropdownMenu(
-                            expanded = chaptersOpen && chapters.isNotEmpty(),
-                            onDismissRequest = { chaptersOpen = false },
-                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-                        ) {
-                            chapters.forEach { ch ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("${timeText(ch.start)}  ·  ${ch.title}",
-                                            fontSize = 13.sp, maxLines = Int.MAX_VALUE)
-                                    },
-                                    onClick = {
-                                        chaptersOpen = false
-                                        seek(secondsOf(ch.start))
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -1209,6 +1191,63 @@ fun VideoView(
                 }
             }
 
+            if (chaptersOpen && chapters.isNotEmpty()) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ModalBottomSheet(
+                    onDismissRequest = { chaptersOpen = false },
+                    sheetState = sheetState,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text("الفصول", style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(bottom = 8.dp))
+                        HorizontalDivider()
+                        LazyColumn(Modifier.fillMaxWidth()) {
+                            itemsIndexed(chapters, key = { _, ch -> ch.start + ch.title }) { idx, ch ->
+                                val active = idx == activeChapterIdx
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active)
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        else Color.Transparent)
+                                        .clickable {
+                                            chaptersOpen = false
+                                            seek(secondsOf(ch.start))
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
+                                        Thumbnail(item.thumb,
+                                            Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                                        Box(Modifier.align(Alignment.Center)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { openYoutubeAt(secondsOf(ch.start)) },
+                                            contentAlignment = Alignment.Center) {
+                                            Icon(YouTubeIcons.YouTube, "فتح في يوتيوب",
+                                                tint = Color.Unspecified,
+                                                modifier = Modifier.size(40.dp, 28.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(ch.title, fontSize = 15.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = Int.MAX_VALUE)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(timeText(ch.start), fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+            }
         }
     }
 }
