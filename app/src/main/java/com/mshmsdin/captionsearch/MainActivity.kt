@@ -156,7 +156,8 @@ private fun CaptionAppRoot() {
         }
 
         if (checking || !isLoaded) {
-            Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding())
+            Surface(color = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize().safeDrawingPadding()) {}
             return@CaptionSearchTheme
         }
 
