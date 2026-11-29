@@ -1195,6 +1195,13 @@ fun VideoView(
                                 fontSize = 13.sp, maxLines = Int.MAX_VALUE,
                                 modifier = Modifier.weight(1f))
                             else Text(cue.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { openYoutubeAt(secondsOf(cue.startTime)) },
+                                modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.ExitToApp, "فتح في يوتيوب",
+                                    tint = if (matched) MaterialTheme.colorScheme.onPrimaryContainer
+                                           else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
                 }
