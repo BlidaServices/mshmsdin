@@ -1451,12 +1451,20 @@ private fun fmtClock(sec: Int): String {
 class QuestionsUiState {
     var l1 by mutableStateOf<String?>(null)
     var l2 by mutableStateOf<String?>(null)
+    var l3 by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
+    var searchOpen by mutableStateOf(false)
     val listState = androidx.compose.foundation.lazy.LazyListState()
 
+    val canBack: Boolean get() = l1 != null || l2 != null || l3 != null || searchOpen
+
     fun back() {
-        if (l2 != null) l2 = null
-        else if (l1 != null) { l1 = null; query = "" }
+        when {
+            l3 != null -> l3 = null
+            l2 != null -> { l2 = null; l3 = null }
+            l1 != null -> { l1 = null; l2 = null; l3 = null }
+            searchOpen -> { searchOpen = false; query = "" }
+        }
     }
 }
 
@@ -1468,36 +1476,44 @@ fun QuestionsView(
 ) {
     var nodes by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.NavNode>>(emptyList()) }
     var cards by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.QuestionCard>>(emptyList()) }
+    var results by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.QuestionCard>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    val inCards = ui.l1 != null && ui.l2 != null
+    val inCards = ui.l1 != null && ui.l2 != null && ui.l3 != null
 
-    LaunchedEffect(ui.l1, ui.l2, ui.query) {
+    LaunchedEffect(ui.l1, ui.l2, ui.l3) {
         loading = true
         ended = false
-        if (ui.l1 == null) {
-            nodes = withContext(Dispatchers.IO) { repository.topNodes() }
-            cards = emptyList()
-        } else if (ui.l2 == null) {
-            nodes = withContext(Dispatchers.IO) {
-                repository.topNodes().firstOrNull { it.label == ui.l1 }?.let {
-                    repository.childNodes(it.id)
-                } ?: emptyList()
+        cards = emptyList()
+        nodes = when {
+            ui.l1 == null -> withContext(Dispatchers.IO) { repository.topNodes() }
+            ui.l2 == null -> withContext(Dispatchers.IO) {
+                repository.nodeIdFor(ui.l1!!)?.let { repository.childNodes(it) } ?: emptyList()
             }
-            cards = emptyList()
-        } else {
-            val page = withContext(Dispatchers.IO) {
-                repository.nodeQuestions(ui.l1!!, ui.l2!!, 0, 20, ui.query)
+            ui.l3 == null -> withContext(Dispatchers.IO) {
+                repository.nodeIdFor(ui.l2!!, ui.l1)?.let { repository.childNodes(it) } ?: emptyList()
             }
-            cards = page
-            ended = page.size < 20
+            else -> {
+                val id = repository.nodeIdFor(ui.l3!!, ui.l2)
+                val page = if (id != null) withContext(Dispatchers.IO) {
+                    repository.nodeQuestionsByNode(id, 0, 20)
+                } else emptyList()
+                ended = page.size < 20
+                page.also { cards = it }
+                emptyList()
+            }
         }
         loading = false
     }
 
-    LaunchedEffect(ui.l1, ui.l2, ui.query) {
+    LaunchedEffect(ui.query) {
+        results = if (ui.query.isBlank()) emptyList()
+        else withContext(Dispatchers.IO) { repository.searchQuestions(ui.query) }
+    }
+
+    LaunchedEffect(ui.l1, ui.l2, ui.l3) {
         if (!inCards) return@LaunchedEffect
         snapshotFlow {
             (ui.listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) to cards.size
@@ -1505,10 +1521,11 @@ fun QuestionsView(
             if (last < 0 || size == 0) return@collect
             if (loading || loadingMore || ended) return@collect
             if (last < size - 4) return@collect
+            val id = repository.nodeIdFor(ui.l3!!, ui.l2) ?: return@collect
             loadingMore = true
             try {
                 val page = withContext(Dispatchers.IO) {
-                    repository.nodeQuestions(ui.l1!!, ui.l2!!, size, 20, ui.query)
+                    repository.nodeQuestionsByNode(id, size, 20)
                 }
                 if (page.isNotEmpty()) cards = cards + page
                 if (page.size < 20) ended = true
@@ -1520,27 +1537,33 @@ fun QuestionsView(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (ui.l1 != null) {
+            if (ui.canBack) {
                 IconButton(onClick = { ui.back() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = scheme.onSurface)
                 }
             }
             Text(
-                ui.l2 ?: ui.l1 ?: "الأسئلة",
+                ui.l3 ?: ui.l2 ?: ui.l1 ?: "الأسئلة",
                 style = MaterialTheme.typography.titleLarge,
                 color = scheme.onSurface,
                 modifier = Modifier.weight(1f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            IconButton(onClick = {
+                ui.searchOpen = !ui.searchOpen
+                if (!ui.searchOpen) ui.query = ""
+            }) {
+                Icon(Icons.Default.Search, "بحث", tint = scheme.onSurface)
+            }
         }
-        if (inCards) {
+        if (ui.searchOpen) {
             TextField(
                 value = ui.query,
                 onValueChange = { ui.query = it },
-                placeholder = { Text("ابحث في الأسئلة", fontSize = 13.sp) },
+                placeholder = { Text("ابحث في كل الأسئلة", fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(Icons.Default.Search, "بحث", tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp))
@@ -1557,25 +1580,51 @@ fun QuestionsView(
             )
         }
         when {
-            loading -> Box(Modifier.fillMaxSize())
+            ui.query.isNotBlank() -> {
+                if (results.isEmpty()) EmptyState("لا توجد أسئلة مطابقة", Modifier.weight(1f))
+                else LazyColumn(Modifier.weight(1f)) {
+                    items(count = results.size, key = { results[it].rowId }) { i ->
+                        val card = results[i]
+                        Row(Modifier.fillMaxWidth().clickable {
+                            onOpen(card.videoId, card.start, card.question)
+                        }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Thumbnail(card.thumb,
+                                Modifier.size(110.dp, 62.dp).clip(RoundedCornerShape(8.dp)))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(card.question, fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(4.dp))
+                                Text("${card.title} · ${timeText(card.start)}", fontSize = 11.sp,
+                                    color = scheme.onSurfaceVariant, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+            loading -> Box(Modifier.weight(1f))
             !inCards && nodes.isEmpty() -> EmptyState("لا توجد أسئلة", Modifier.weight(1f))
             !inCards -> LazyColumn(Modifier.fillMaxSize(), state = ui.listState) {
                 items(count = nodes.size, key = { nodes[it].id }) { i ->
                     val node = nodes[i]
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            if (ui.l1 == null) ui.l1 = node.label else ui.l2 = node.label
-                        }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = scheme.primaryContainer,
-                            modifier = Modifier.size(40.dp)
-                        ) { Box(Modifier.fillMaxSize(), Alignment.Center) {
-                            Text(node.count.toString(), fontSize = 11.sp,
-                                color = scheme.onPrimaryContainer)
-                        } }
+                    Row(Modifier.fillMaxWidth().clickable {
+                        when {
+                            ui.l1 == null -> ui.l1 = node.label
+                            ui.l2 == null -> ui.l2 = node.label
+                            else -> ui.l3 = node.label
+                        }
+                    }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = CircleShape, color = scheme.primaryContainer,
+                            modifier = Modifier.size(40.dp)) {
+                            Box(Modifier.fillMaxSize(), Alignment.Center) {
+                                Text(node.count.toString(), fontSize = 11.sp,
+                                    color = scheme.onPrimaryContainer)
+                            }
+                        }
                         Spacer(Modifier.width(12.dp))
                         Text(node.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface, maxLines = 1,
@@ -1588,27 +1637,23 @@ fun QuestionsView(
             else -> LazyColumn(Modifier.weight(1f), state = ui.listState) {
                 items(count = cards.size, key = { cards[it].rowId }) { i ->
                     val card = cards[i]
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            onOpen(card.videoId, card.start, card.question)
-                        }.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(Modifier.fillMaxWidth().clickable {
+                        onOpen(card.videoId, card.start, card.question)
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Thumbnail(card.thumb,
                             Modifier.size(120.dp, 68.dp).clip(RoundedCornerShape(8.dp)))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(card.question, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                color = scheme.onSurface, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
+                            Text(card.question, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(4.dp))
                             Text("${card.title} · ${timeText(card.start)}", fontSize = 11.sp,
                                 color = scheme.onSurfaceVariant, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = {
-                            onOpen(card.videoId, card.start, card.question)
-                        }) {
+                        IconButton(onClick = { onOpen(card.videoId, card.start, card.question) }) {
                             Icon(Icons.Default.ExitToApp, "فتح في يوتيوب",
                                 tint = scheme.primary, modifier = Modifier.size(18.dp))
                         }

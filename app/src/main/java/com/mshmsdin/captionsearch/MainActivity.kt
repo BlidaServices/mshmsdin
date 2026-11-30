@@ -229,7 +229,7 @@ private fun CaptionAppRoot() {
             return@CaptionSearchTheme
         }
 
-        BackHandler(enabled = tab == 2 && (questionsUi.l1 != null || questionsUi.l2 != null)) {
+        BackHandler(enabled = tab == 2 && questionsUi.canBack) {
             questionsUi.back()
         }
         val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
