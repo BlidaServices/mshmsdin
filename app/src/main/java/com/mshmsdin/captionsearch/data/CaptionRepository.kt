@@ -741,10 +741,12 @@ class CaptionRepository(private val context: Context) {
                 ps.executeQuery().use { rs ->
                     buildList {
                         while (rs.next()) {
-                            val par = rs.getInt(2)
+                            val id = rs.getInt(1)
+                            val rawParent = rs.getInt(2)
+                            val par = if (rs.wasNull()) null else rawParent
                             add(NodeRec(
-                                rs.getInt(1),
-                                if (rs.wasNull()) null else par,
+                                id,
+                                par,
                                 rs.getString(3) ?: "",
                                 rs.getInt(4),
                                 rs.getInt(5)
