@@ -727,44 +727,51 @@ class CaptionRepository(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun topNodes(): List<NavNode> {
+    private data class NodeRec(
+        val id: Int, val parent: Int?, val label: String, val level: Int, val sort: Int
+    )
+
+    private fun nodesWithCounts(parentId: Int?): List<NavNode> {
         val c = conn ?: return emptyList()
         if (!tableExists(c, "topic_nodes")) return emptyList()
         return runCatching {
-            c.prepareStatement(
-                "SELECT n.id,n.label_ar,COUNT(a.video_id) FROM topic_nodes n " +
-                    "LEFT JOIN seo_answer a ON a.l1=n.label_ar " +
-                    "WHERE n.parent_id IS NULL GROUP BY n.id ORDER BY n.sort"
+            val all = c.prepareStatement(
+                "SELECT id,parent_id,label_ar,level,sort FROM topic_nodes"
             ).use { ps ->
                 ps.executeQuery().use { rs ->
                     buildList {
-                        while (rs.next()) add(NavNode(rs.getInt(1), rs.getString(2) ?: "", rs.getInt(3)))
+                        while (rs.next()) {
+                            val par = rs.getInt(2)
+                            add(NodeRec(
+                                rs.getInt(1),
+                                if (rs.wasNull()) null else par,
+                                rs.getString(3) ?: "",
+                                rs.getInt(4),
+                                rs.getInt(5)
+                            ))
+                        }
                     }
                 }
             }
+            val counts = c.prepareStatement(
+                "SELECT node_id,COUNT(*) FROM seo_answer WHERE node_id IS NOT NULL GROUP BY node_id"
+            ).use { ps ->
+                ps.executeQuery().use { rs ->
+                    buildMap { while (rs.next()) put(rs.getInt(1), rs.getInt(2)) }
+                }
+            }
+            val children = all.groupBy { it.parent }
+            fun subtree(id: Int): Int =
+                (counts[id] ?: 0) + (children[id]?.sumOf { subtree(it.id) } ?: 0)
+            all.filter { it.parent == parentId }
+                .sortedBy { it.sort }
+                .map { NavNode(it.id, it.label, subtree(it.id)) }
         }.getOrDefault(emptyList())
     }
 
-    fun childNodes(parentId: Int): List<NavNode> {
-        val c = conn ?: return emptyList()
-        if (!tableExists(c, "topic_nodes")) return emptyList()
-        return runCatching {
-            c.prepareStatement(
-                "SELECT n.id,n.label_ar,COUNT(a.video_id) FROM topic_nodes n " +
-                    "LEFT JOIN seo_answer a ON a.l2=n.label_ar AND a.l1=" +
-                    "(SELECT label_ar FROM topic_nodes WHERE id=?) " +
-                    "WHERE n.parent_id=? GROUP BY n.id ORDER BY n.sort"
-            ).use { ps ->
-                ps.setInt(1, parentId)
-                ps.setInt(2, parentId)
-                ps.executeQuery().use { rs ->
-                    buildList {
-                        while (rs.next()) add(NavNode(rs.getInt(1), rs.getString(2) ?: "", rs.getInt(3)))
-                    }
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
+    fun topNodes(): List<NavNode> = nodesWithCounts(null)
+
+    fun childNodes(parentId: Int): List<NavNode> = nodesWithCounts(parentId)
 
     fun nodeQuestions(
         l1: String, l2: String, offset: Int = 0, limit: Int = 20, query: String = ""
