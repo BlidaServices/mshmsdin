@@ -949,6 +949,184 @@ class CaptionRepository(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    fun playlists(): List<PlaylistItem> {
+        val c = conn ?: return emptyList()
+        return runCatching {
+            c.createStatement().use { s ->
+                s.executeQuery(
+                    "SELECT p.playlist_id,p.title,COUNT(pv.video_id) " +
+                        "FROM playlists p LEFT JOIN playlist_videos pv ON pv.playlist_id=p.playlist_id " +
+                        "GROUP BY p.playlist_id ORDER BY COUNT(pv.video_id) DESC LIMIT 80"
+                ).use { rs ->
+                    buildList {
+                        while (rs.next()) {
+                            add(
+                                PlaylistItem(
+                                    id = rs.getString(1) ?: "",
+                                    title = rs.getString(2) ?: "",
+                                    count = rs.getInt(3)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun channelPlaylists(channelId: String): List<PlaylistItem> {
+        val c = conn ?: return emptyList()
+        return runCatching {
+            c.prepareStatement(
+                "SELECT p.playlist_id,p.title,COUNT(DISTINCT pv.video_id) " +
+                    "FROM playlists p JOIN playlist_videos pv ON pv.playlist_id=p.playlist_id " +
+                    "JOIN videos v ON v.id=pv.video_id WHERE v.channel_id=? " +
+                    "GROUP BY p.playlist_id ORDER BY COUNT(DISTINCT pv.video_id) DESC"
+            ).use { ps ->
+                ps.setString(1, channelId)
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) {
+                            add(PlaylistItem(
+                                id = rs.getString(1) ?: "",
+                                title = rs.getString(2) ?: "",
+                                count = rs.getInt(3),
+                                cover = null
+                            ))
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun channelTopics(channelId: String): List<TopicItem> {
+        val c = conn ?: return emptyList()
+        return runCatching {
+            c.prepareStatement(
+                "SELECT t.topic_id,t.name,t.parent,COUNT(DISTINCT v.id) " +
+                    "FROM topics t JOIN video_topics vt ON vt.topic_id=t.topic_id " +
+                    "JOIN videos v ON v.id=vt.video_id WHERE v.channel_id=? " +
+                    "GROUP BY t.topic_id ORDER BY COUNT(DISTINCT v.id) DESC"
+            ).use { ps ->
+                ps.setString(1, channelId)
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) {
+                            add(TopicItem(
+                                id = rs.getInt(1),
+                                name = rs.getString(2) ?: "",
+                                parent = rs.getString(3) ?: "",
+                                count = rs.getInt(4),
+                                cover = null
+                            ))
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun playlistCover(playlistId: String): ByteArray? {
+        val c = conn ?: return null
+        if (!hasThumbImage) return null
+        return runCatching {
+            c.prepareStatement(
+                "SELECT v.thumb_image FROM playlist_videos pv JOIN videos v ON v.id=pv.video_id " +
+                    "WHERE pv.playlist_id=? AND v.thumb_image IS NOT NULL ORDER BY pv.position LIMIT 1"
+            ).use { ps ->
+                ps.setString(1, playlistId)
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getBytes(1) else null }
+            }
+        }.getOrNull()
+    }
+
+    fun topicCover(topicId: Int): ByteArray? {
+        val c = conn ?: return null
+        if (!hasThumbImage) return null
+        return runCatching {
+            c.prepareStatement(
+                "SELECT v.thumb_image FROM video_topics vt JOIN videos v ON v.id=vt.video_id " +
+                    "WHERE vt.topic_id=? AND v.thumb_image IS NOT NULL ORDER BY v.rowid LIMIT 1"
+            ).use { ps ->
+                ps.setInt(1, topicId)
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getBytes(1) else null }
+            }
+        }.getOrNull()
+    }
+
+    fun searchHits(query: String, channelId: String? = null, limit: Int = 80): List<SearchHit> {
+        val c = conn ?: return emptyList()
+        if (query.isBlank()) return emptyList()
+
+        fun run(match: String): List<SearchHit> {
+            val expr = if (hasTextN) "text_n : ($match)" else match
+            val sql = "SELECT c.video_rowid,c.video_id,c.start_time,c.text,v.title,ch.title,v.date,v.time " +
+                "FROM cues_fts JOIN cues c ON c.rowid=cues_fts.rowid " +
+                "JOIN videos v ON v.rowid=c.video_rowid " +
+                "LEFT JOIN channels ch ON ch.channel_id=v.channel_id " +
+                "WHERE cues_fts MATCH ?" + (if (channelId == null) "" else " AND v.channel_id=?") +
+                " LIMIT ?"
+            val args = buildList {
+                add(expr)
+                if (channelId != null) add(channelId)
+                add((limit * 4).toString())
+            }.toTypedArray()
+            val rows = query(c, sql, args) { rs ->
+                buildList {
+                    while (rs.next()) {
+                        add(Triple(
+                            SearchHit(
+                                videoRowId = rs.getLong(1),
+                                videoId = rs.getString(2) ?: "",
+                                start = rs.getString(3) ?: "",
+                                text = rs.getString(4) ?: "",
+                                title = rs.getString(5) ?: "",
+                                channel = rs.getString(6) ?: "",
+                                thumb = null,
+                                avatar = null
+                            ),
+                            rs.getString(7) ?: "",
+                            rs.getString(8) ?: ""
+                        ))
+                    }
+                }
+            }
+            val hits = rows
+                .sortedWith(compareByDescending<Triple<SearchHit, String, String>> { it.second }
+                    .thenByDescending { it.third })
+                .take(limit)
+                .map { it.first }
+            if (hits.isEmpty()) return emptyList()
+            val ids = hits.map { it.videoRowId }
+            val marks = ids.joinToString(",") { "?" }
+            val thumbs = mutableMapOf<Long, ByteArray?>()
+            runCatching {
+                val thumbExpr = if (hasThumbImage) "thumb_image" else "NULL"
+                c.prepareStatement("SELECT rowid,$thumbExpr FROM videos WHERE rowid IN ($marks)").use { ps ->
+                    ids.forEachIndexed { i, id -> ps.setLong(i + 1, id) }
+                    ps.executeQuery().use { rs ->
+                        while (rs.next()) thumbs[rs.getLong(1)] = rs.getBytes(2)
+                    }
+                }
+            }
+            return hits.map { hit ->
+                val thumb = thumbs[hit.videoRowId]
+                hit.copy(thumb = thumb, avatar = thumb)
+            }
+        }
+
+        if (!ftsSupported) return emptyList()
+        val match = toMatch(query)
+        if (match.isBlank()) return emptyList()
+        val first = runCatching { run(match) }
+        if (first.isSuccess) return first.getOrThrow()
+        val sanitized = Regex("[\\p{L}\\p{N}]+").findAll(query)
+            .joinToString(" AND ") { "\"$it\"" }
+        if (sanitized.isBlank()) return emptyList()
+        return runCatching { run(sanitized) }.getOrDefault(emptyList())
+    }
+
     fun filtered(f: FilterState, offset: Int = 0, limit: Int = 40): List<VideoItem> {
         val where = mutableListOf<String>()
         val args = mutableListOf<Any>()
