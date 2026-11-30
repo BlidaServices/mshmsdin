@@ -62,6 +62,8 @@ import com.mshmsdin.captionsearch.youtube.SettingsSheet
 import com.mshmsdin.captionsearch.youtube.ShortsView
 import com.mshmsdin.captionsearch.youtube.TopicResultsView
 import com.mshmsdin.captionsearch.youtube.TopicsView
+import com.mshmsdin.captionsearch.youtube.QuestionsUiState
+import com.mshmsdin.captionsearch.youtube.QuestionsView
 import com.mshmsdin.captionsearch.youtube.YouTubeLogo
 import com.mshmsdin.captionsearch.youtube.secondsOf
 import com.mshmsdin.captionsearch.youtube.VideoView
@@ -98,6 +100,7 @@ private fun CaptionAppRoot() {
     var searchChannel by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<VideoTarget?>(null) }
     var channelUi by remember { mutableStateOf<ChannelUiState?>(null) }
+    val questionsUi = remember { QuestionsUiState() }
     var searching by remember { mutableStateOf(false) }
     var searchFocus by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -226,6 +229,9 @@ private fun CaptionAppRoot() {
             return@CaptionSearchTheme
         }
 
+        BackHandler(enabled = tab == 2 && (questionsUi.l1 != null || questionsUi.l2 != null)) {
+            questionsUi.back()
+        }
         val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -269,9 +275,11 @@ private fun CaptionAppRoot() {
                 when (tab) {
                     0 -> HomeView(repository, version, style) { selected = VideoTarget(it, 0) }
                     1 -> ShortsView(repository, version) { selected = VideoTarget(it, 0) }
-                    2 -> TopicsView(repository, version) { filter, label ->
-                        filters = filter
-                        listResult = filter to label
+                    2 -> QuestionsView(repository, questionsUi) { videoId, start, question ->
+                        scope.launch {
+                            val item = withContext(Dispatchers.IO) { repository.videoById(videoId) }
+                            if (item != null) selected = VideoTarget(item, secondsOf(start), question)
+                        }
                     }
                     3 -> ChannelsView(repository, version) { channelUi = ChannelUiState(it) }
                 }

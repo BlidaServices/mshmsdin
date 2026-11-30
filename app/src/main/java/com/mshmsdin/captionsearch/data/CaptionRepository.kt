@@ -673,6 +673,85 @@ class CaptionRepository(private val context: Context) {
         return items
     }
 
+    fun topNodes(): List<NavNode> {
+        val c = conn ?: return emptyList()
+        if (!tableExists(c, "topic_nodes")) return emptyList()
+        return runCatching {
+            c.prepareStatement(
+                "SELECT n.id,n.label_ar,COUNT(a.video_id) FROM topic_nodes n " +
+                    "LEFT JOIN seo_answer a ON a.l1=n.label_ar " +
+                    "WHERE n.parent_id IS NULL GROUP BY n.id ORDER BY n.sort"
+            ).use { ps ->
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) add(NavNode(rs.getInt(1), rs.getString(2) ?: "", rs.getInt(3)))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun childNodes(parentId: Int): List<NavNode> {
+        val c = conn ?: return emptyList()
+        if (!tableExists(c, "topic_nodes")) return emptyList()
+        return runCatching {
+            c.prepareStatement(
+                "SELECT n.id,n.label_ar,COUNT(a.video_id) FROM topic_nodes n " +
+                    "LEFT JOIN seo_answer a ON a.l2=n.label_ar AND a.l1=" +
+                    "(SELECT label_ar FROM topic_nodes WHERE id=?) " +
+                    "WHERE n.parent_id=? GROUP BY n.id ORDER BY n.sort"
+            ).use { ps ->
+                ps.setInt(1, parentId)
+                ps.setInt(2, parentId)
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) add(NavNode(rs.getInt(1), rs.getString(2) ?: "", rs.getInt(3)))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun nodeQuestions(
+        l1: String, l2: String, offset: Int = 0, limit: Int = 20, query: String = ""
+    ): List<QuestionCard> {
+        val c = conn ?: return emptyList()
+        if (!tableExists(c, "seo_answer")) return emptyList()
+        val like = "%$query%"
+        val thumb = if (hasThumbImage) "v.thumb_image" else "NULL"
+        return runCatching {
+            c.prepareStatement(
+                "SELECT a.rowid,a.video_id,a.start,a.question,a.answer,v.title," +
+                    "COALESCE(ch.title,''),$thumb FROM seo_answer a " +
+                    "JOIN videos v ON v.id=a.video_id " +
+                    "LEFT JOIN channels ch ON ch.channel_id=v.channel_id " +
+                    "WHERE a.l1=? AND a.l2=? AND (?='' OR a.question LIKE ?) " +
+                    "ORDER BY a.rowid LIMIT ? OFFSET ?"
+            ).use { ps ->
+                ps.setString(1, l1)
+                ps.setString(2, l2)
+                ps.setString(3, like)
+                ps.setString(4, like)
+                ps.setInt(5, limit)
+                ps.setInt(6, offset)
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) add(QuestionCard(
+                            rowId = rs.getLong(1),
+                            videoId = rs.getString(2) ?: "",
+                            start = rs.getString(3) ?: "",
+                            question = rs.getString(4) ?: "",
+                            answer = rs.getString(5) ?: "",
+                            title = rs.getString(6) ?: "",
+                            channel = rs.getString(7) ?: "",
+                            thumb = rs.getBytes(8)
+                        ))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     fun topics(limit: Int = 80, sort: String = "popular"): List<TopicItem> {
         val c = conn ?: return emptyList()
         val cached = topicsCache

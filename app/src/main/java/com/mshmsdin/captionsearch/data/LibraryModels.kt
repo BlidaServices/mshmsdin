@@ -101,3 +101,20 @@ data class FilterState(
     val minSeconds: Int? = null,
     val maxSeconds: Int? = null
 )
+
+data class NavNode(
+    val id: Int,
+    val label: String,
+    val count: Int
+)
+
+data class QuestionCard(
+    val rowId: Long,
+    val videoId: String,
+    val start: String,
+    val question: String,
+    val answer: String,
+    val title: String,
+    val channel: String,
+    val thumb: ByteArray?
+)
