@@ -654,7 +654,8 @@ class CaptionRepository(private val context: Context) {
         return runCatching {
             c.prepareStatement(
                 "SELECT id FROM topic_nodes WHERE label_ar=?" +
-                    (if (parentLabel != null) " AND parent_id=(SELECT id FROM topic_nodes WHERE label_ar=? AND parent_id IS NULL)" else "")
+                    (if (parentLabel == null) " AND parent_id IS NULL" else
+                        " AND parent_id=(SELECT id FROM topic_nodes WHERE label_ar=? LIMIT 1)")
             ).use { ps ->
                 ps.setString(1, label)
                 if (parentLabel != null) ps.setString(2, parentLabel)
