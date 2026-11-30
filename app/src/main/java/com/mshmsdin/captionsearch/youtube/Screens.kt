@@ -832,7 +832,6 @@ fun VideoView(
     val playerUrl = "$origin/assets/youtube_player.html?v=${android.net.Uri.encode(item.id)}" +
         "&start=$start&origin=${android.net.Uri.encode(origin)}"
     val online = remember(item.id) { isOnline(context) }
-    var chapters by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.ChapterItem>>(emptyList()) }
     var cues by remember { mutableStateOf<List<com.mshmsdin.captionsearch.data.Cue>>(emptyList()) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var playerReady by remember(item.id) { mutableStateOf(false) }
@@ -854,21 +853,14 @@ fun VideoView(
 
     LaunchedEffect(item.rowId) {
         val data = withContext(Dispatchers.IO) {
-            Triple(
-                repository.chaptersOf(item.rowId),
-                repository.cuesOf(item.rowId),
-                repository.seoQuestionsOf(item.id)
-            )
+            repository.cuesOf(item.rowId) to repository.seoQuestionsOf(item.id)
         }
-        chapters = data.first
-        cues = data.second
-        seoQuestions = data.third
+        cues = data.first
+        seoQuestions = data.second
     }
 
-    val displayChapters = remember(seoQuestions, chapters) {
-        if (seoQuestions.isNotEmpty())
-            seoQuestions.map { com.mshmsdin.captionsearch.data.ChapterItem(it.start, it.text) }
-        else chapters
+    val displayChapters = remember(seoQuestions) {
+        seoQuestions.map { com.mshmsdin.captionsearch.data.ChapterItem(it.start, it.text) }
     }
 
     val duration = remember(item.duration, cues, jsDuration) {
